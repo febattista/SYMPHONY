@@ -1011,7 +1011,9 @@ OPENMP_ATOMIC_UPDATE
       switch (((best_node->desc.nf_status) << 8) + tm->phase){
        case (NF_CHECK_NOTHING << 8) + 0: /* prune these */
        case (NF_CHECK_NOTHING << 8) + 1:
-	  if(!tm->par.sensitivity_analysis){
+	  /* For sensitivity analysis each leaf needs a dual or ray that gives
+	     its bound. If the bound is from the dual function, there is one. */
+	  if(!tm->par.sensitivity_analysis || best_node->has_dual_bound){
 	     if (tm->par.max_cp_num > 0 && best_node->cp){
 #ifdef SYM_COMPILE_IN_CP
 		ind = best_node->cp;
@@ -1119,6 +1121,7 @@ OPENMP_ATOMIC_UPDATE
 
 
    /* It's time to put together the node and send it out */
+   best_node->has_dual_bound = FALSE; /* the LP will change the bound */
 #ifndef SYM_COMPILE_IN_LP
    tm->active_nodes[lp_ind] = best_node;
 #endif

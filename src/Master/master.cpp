@@ -307,6 +307,7 @@ SYMPHONYLIB_EXPORT int sym_set_defaults(sym_environment *env)
    tm_par->sensitivity_bounds = FALSE;
    tm_par->sensitivity_rhs = FALSE;
    tm_par->keep_dual_function_description = FALSE;
+   tm_par->warm_start_dual_bounds = FALSE;
    tm_par->rs_mode_enabled = FALSE; 
    tm_par->rs_lp_iter_limit = 1000000;
    tm_par->output_mode = 1;
@@ -2108,6 +2109,9 @@ SYMPHONYLIB_EXPORT int sym_warm_solve(sym_environment *env)
 	       env->warm_start->stat.created =
 	       env->warm_start->stat.tree_size = 1; //for root node */	   
 
+	    if (env->warm_start->trim_tree){
+	       env->warm_start->in_dual_func = FALSE;
+	    }
 	    update_tree_bound(env, env->warm_start->rootnode, &cut_num, cut_ind,
                               cru_vars, change_type);
 
@@ -2184,6 +2188,8 @@ SYMPHONYLIB_EXPORT int sym_warm_solve(sym_environment *env)
    FREE(cru_vars);
    FREE(cut_ind);
    FREE(tmp_ind);
+
+   set_leaf_bounds(env);
    
    return(sym_solve(env));
 }
@@ -5848,6 +5854,11 @@ SYMPHONYLIB_EXPORT int sym_get_int_param(sym_environment *env, const char *key,
 	    strcmp(key, "TM_keep_dual_function_description") == 0 ){
       *value = tm_par->keep_dual_function_description;
       return(0);
+   }
+   else if (strcmp(key, "warm_start_dual_bounds") == 0 ||
+	    strcmp(key, "TM_warm_start_dual_bounds") == 0 ){
+      *value = tm_par->warm_start_dual_bounds;
+      return(0);
    }else if (strcmp(key, "output_mode") == 0 ||
 	    strcmp(key, "TM_output_mode") == 0){
       *value = tm_par->output_mode;
@@ -7973,6 +7984,16 @@ SYMPHONYLIB_EXPORT int sym_set_param(sym_environment *env, char *line)
       printf("         enabled. You must rebuild SYMPHONY with these\n");
       printf("         features enabled in order to use them.\n\n");
 #endif
+      return(0);
+   }
+   else if (strcmp(key, "warm_start_dual_bounds") == 0 ||
+	    strcmp(key, "TM_warm_start_dual_bounds") == 0 ){
+      /* In sym_warm_solve() after a change of the right hand side, use the
+	 dual function to prune leaves without solving their LPs. This needs
+	 keep_dual_function_description (or what it sets). The function is
+	 built if sym_build_dual_func() hasn't been called since the solve
+	 before. Whether it is faster depends on the problem and the change. */
+      READ_INT_PAR(tm_par->warm_start_dual_bounds);
       return(0);
    }else if (strcmp(key, "output_mode") == 0 ||
 	    strcmp(key, "TM_output_mode") == 0){

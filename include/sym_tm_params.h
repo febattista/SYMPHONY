@@ -86,6 +86,7 @@ typedef struct TM_PARAMS{
    int         sensitivity_bounds;
    int         sensitivity_rhs;
    int         keep_dual_function_description;
+   int         warm_start_dual_bounds; /* see set_leaf_bounds() */
    int         output_mode;
    int         keep_cut_pools;
 

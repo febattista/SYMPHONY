@@ -494,31 +494,14 @@ double DualFunction::largestBound(const std::vector<VarPart> &dualParts,
 }
 
 /*===========================================================================*\
- * The smallest bound over the leaves, where the bound of a leaf is the
- * largest over all duals and rays.
- *
- * A node can be skipped with its subtree if a single dual or ray gives a
- * bound that isn't below the smallest one so far. Those found at the node
- * usually do. Only for a leaf where they don't, all the others are tried:
- * their variable parts are computed along the path from the root, as far as
- * it differs from that of the last such leaf, until they give a bound that is
- * good enough at a node of the path.
+ * The terms y^T b of all duals and rays (for the rays, minus the tolerance)
 \*===========================================================================*/
 
-double DualFunction::evaluate(const double *b) const
+void DualFunction::rowParts(const double *b, std::vector<double> &dualValue,
+			    std::vector<double> &rayValue) const
 {
-   const int numNodes = static_cast<int>(nodes.size());
-   std::vector<double> dualValue(duals.size(), 0.0), rayValue(rays.size(), 0.0);
-   std::vector<std::vector<VarPart> > dualParts, rayParts; /* by depth */
-   std::vector<int> path;
-   double smallest = INF;
-   int known = -1; /* the parts are known down to this depth of the path */
-
-   if (numNodes == 0){
-      return(-INF);
-   }
-
-   /* The terms y^T b (for the rays, minus the tolerance) */
+   dualValue.assign(duals.size(), 0.0);
+   rayValue.assign(rays.size(), 0.0);
    for (int p = 0; p < duals.size(); p++){
       for (int k = duals.start[p]; k < duals.start[p+1]; k++){
 	 dualValue[p] += duals.entries[k].value*b[duals.entries[k].index];
@@ -533,6 +516,34 @@ double DualFunction::evaluate(const double *b) const
       }
       rayValue[p] -= RAY_TOL*scale;
    }
+}
+
+/*===========================================================================*\
+ * The smallest bound over the leaves, where the bound of a leaf is the
+ * largest over all duals and rays.
+ *
+ * A node can be skipped with its subtree if a single dual or ray gives a
+ * bound that isn't below the smallest one so far. Those found at the node
+ * usually do. Only for a leaf where they don't, all the others are tried:
+ * their variable parts are computed along the path from the root, as far as
+ * it differs from that of the last such leaf, until they give a bound that is
+ * good enough at a node of the path.
+\*===========================================================================*/
+
+double DualFunction::evaluate(const double *b) const
+{
+   const int numNodes = static_cast<int>(nodes.size());
+   std::vector<double> dualValue, rayValue;
+   std::vector<std::vector<VarPart> > dualParts, rayParts; /* by depth */
+   std::vector<int> path;
+   double smallest = INF;
+   int known = -1; /* the parts are known down to this depth of the path */
+
+   if (numNodes == 0){
+      return(-INF);
+   }
+
+   rowParts(b, dualValue, rayValue);
 
    for (int k = 0; k < numNodes;){
       const Node &node = nodes[k];
@@ -580,4 +591,37 @@ double DualFunction::evaluate(const double *b) const
       k = nodes[path[known]].end;
    }
    return(smallest);
+}
+
+/*===========================================================================*\
+ * Only the duals and rays that leafPieces() has for a leaf are used. Otherwise,
+ * if a warm solve prunes a leaf by another one, these pieces would no longer
+ * give the optimal value.
+\*===========================================================================*/
+
+void DualFunction::leafBounds(const double *b,
+			      std::vector<double> &bounds) const
+{
+   std::vector<double> dualValue, rayValue;
+
+   rowParts(b, dualValue, rayValue);
+   bounds.resize(nodes.size());
+   for (size_t k = 0; k < nodes.size(); k++){
+      const Node &node = nodes[k];
+      double bound = node.empty ? INF :
+	 node.parent >= 0 ? bounds[node.parent] : -INF;
+
+      for (int p = node.firstPiece; p < node.endPiece && bound < INF; p++){
+	 const NodePiece &piece = pieces[p];
+	 if (!piece.atLeaf || piece.part.numInf > 0){
+	    continue;
+	 }
+	 if (!piece.isRay){
+	    bound = std::max(bound, dualValue[piece.number] + piece.part.value);
+	 }else if (rayValue[piece.number] + piece.part.value > 0.0){
+	    bound = INF;
+	 }
+      }
+      bounds[k] = bound;
+   }
 }

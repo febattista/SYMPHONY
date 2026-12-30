@@ -141,12 +141,16 @@ test: unitTest$(EXEEXT) warmStartTest$(EXEEXT)
 	./unitTest$(EXEEXT) -miplib3Dir= $(unittestflags)
 	for seed in $(warmStartSeeds); do \
 	  ./warmStartTest$(EXEEXT) -seed $$seed || exit 1; \
+	  ./warmStartTest$(EXEEXT) -seed $$seed -p warm_start_dual_bounds 1 \
+	    || exit 1; \
 	done
 
 fulltest: check_files unitTest$(EXEEXT) warmStartTest$(EXEEXT)
 	./unitTest$(EXEEXT) $(MIPLIBDIR) $(unittestflags)
 	for seed in $(warmStartSeeds); do \
 	  ./warmStartTest$(EXEEXT) -seed $$seed || exit 1; \
+	  ./warmStartTest$(EXEEXT) -seed $$seed -p warm_start_dual_bounds 1 \
+	    || exit 1; \
 	done
 
 .PHONY: test fulltest check_files

@@ -17,13 +17,14 @@
  *
  * Each problem is solved, changed a little and solved again with
  * sym_warm_solve(), several times. A change is one of the right hand side, of
- * the objective, of column bounds, or none. Some solves are first stopped at a
- * node limit and then continued. After each solve this checks that
+ * only one side of rows, of the objective, of column bounds, or none. Some
+ * solves are first stopped at a node limit and then continued. After each
+ * solve this checks that
  *
  *  - the warm solve gives the result of a solve from scratch with the default
  *    parameters (and small random problems that of an enumeration);
  *  - the dual function is the optimal value at all right hand sides solved
- *    since the objective and the column bounds were changed last;
+ *    since the objective, the column bounds or the ranges were changed last;
  *  - it isn't above the optimal value at the right hand side solved next, and
  *    not when the solve was stopped;
  *  - all this holds for the function given by DualFunction::leafPieces() too.
@@ -34,10 +35,11 @@
  *  -only K         test only the random problem K, to repeat a failure
  *  -steps N        solves of each problem (default 8)
  *  -seed N         for other changes and random problems (default 1)
- *  -change WHAT    rhs, obj, bounds or all (default all)
+ *  -change WHAT    rhs, sides, obj, bounds or all (default all)
  *  -stop PERCENT   how many solves are stopped first and continued (default 25)
  *  -time T         time limit of a solve in seconds (default 10)
- *  -p NAME VALUE   set an integer parameter of the warm solves
+ *  -p NAME VALUE   set an integer parameter of the warm solves, for example
+ *                  warm_start_dual_bounds 1
  *  -valid          only check that the dual function is a bound, for
  *                  parameters that make it weaker, like cuts
  *  -exact          solve files with a granularity near 0, to check that the
@@ -376,6 +378,42 @@ static void changeRhs(const Problem &orig, Problem &p, sym_environment *env)
    }
 }
 
+/* Change only one side of ranged rows, and give some of the others a second
+   side or take it away again. This changes the ranges, which are a part of the
+   problem for the dual function. */
+
+static void changeSides(const Problem &orig, Problem &p, sym_environment *env)
+{
+   for (int i = 0; i < p.m; i++){
+      if (orig.sense[i] == 'E' || orig.sense[i] == 'N' || randomInt(0, 1)){
+	 continue;
+      }
+      double size = std::max(6.0, 0.2*fabs(orig.rhs[i]));
+      double width = std::max(1.0, floor(size*randomInt(0, 1000)/1000.0));
+      if (orig.sense[i] != 'R' && p.sense[i] == 'R'){
+	 /* back to one side, which stays where it is */
+	 if (orig.sense[i] == 'L'){
+	    sym_set_row_lower(env, i, -SYM_INFINITY);
+	 }else{
+	    sym_set_row_upper(env, i, SYM_INFINITY);
+	    p.rhs[i] -= p.range[i];
+	 }
+	 p.sense[i] = orig.sense[i];
+	 p.range[i] = 0;
+      }else if (p.sense[i] == 'G' || (p.sense[i] == 'R' && randomInt(0, 1))){
+	 double lower = p.sense[i] == 'G' ? p.rhs[i] : p.rhs[i] - p.range[i];
+	 p.rhs[i] = lower + width;
+	 p.range[i] = width;
+	 p.sense[i] = 'R';
+	 sym_set_row_upper(env, i, p.rhs[i]);
+      }else{
+	 p.range[i] = width;
+	 p.sense[i] = 'R';
+	 sym_set_row_lower(env, i, p.rhs[i] - width);
+      }
+   }
+}
+
 static void changeObjective(const Problem &orig, Problem &p,
 			    sym_environment *env)
 {
@@ -622,8 +660,10 @@ static void test(const Problem &orig)
       bool stop = randomInt(1, 100) <= opt.stop;
       if (step > 0){
 	 int kind = opt.change == "rhs" ? 0 : opt.change == "obj" ? 6 :
-	    opt.change == "bounds" ? 7 : randomInt(0, 9);
-	 /* 0-5: rhs, 6: objective, 7: bounds, 8: objective and rhs, 9: none */
+	    opt.change == "bounds" ? 7 : opt.change == "sides" ?
+	    10*randomInt(0, 1) : randomInt(0, 10);
+	 /* 0-5: rhs, 6: objective, 7: bounds, 8: objective and rhs, 9: none,
+	    10: one side of rows (with -change sides, rhs in between) */
 	 if (kind <= 5 || kind == 8){
 	    changeRhs(orig, p, env);
 	 }
@@ -633,7 +673,10 @@ static void test(const Problem &orig)
 	 if (kind == 7){
 	    changeBounds(orig, p, env);
 	 }
-	 if (kind >= 6 && kind <= 8){
+	 if (kind == 10){
+	    changeSides(orig, p, env);
+	 }
+	 if ((kind >= 6 && kind <= 8) || kind == 10){
 	    rhs.clear();
 	    costs.clear();
 	 }

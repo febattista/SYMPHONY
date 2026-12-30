@@ -197,6 +197,7 @@ void get_dual_pruned PROTO((bc_node *root, MIPdesc *mip,
 int build_dual_func PROTO((sym_environment *env));
 int evaluate_dual_func PROTO((sym_environment *env, const double *new_rhs,
 			      int size_new_rhs, double *dual_bound));
+void set_leaf_bounds PROTO((sym_environment *env));
 void delete_dual_func PROTO((sym_environment *env));
 double get_lb_for_new_rhs PROTO((bc_node *node, MIPdesc *mip, branch_desc *bpath,
 				 int rhs_cnt, int *new_rhs_ind,

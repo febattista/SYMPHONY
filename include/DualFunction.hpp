@@ -77,6 +77,13 @@ public:
       infeasible, -infinity if there is no bound */
    double evaluate(const double *b) const;
 
+   /* A bound for each node at the right hand side b, by the numbers that
+      addNode() returned: the largest over the duals and rays that were found
+      there and at the nodes above when they were leaves (see leafPieces());
+      infinity if a ray proves infeasibility, -infinity if there are none. This
+      is much faster than comparing all duals and rays as evaluate() does. */
+   void leafBounds(const double *b, std::vector<double> &bounds) const;
+
    /* The function leaf by leaf, for example to model it in another problem. A
       leaf has pieces, each with a dual or ray y. For any right hand side b,
          dual:  y^T b + alpha is a lower bound for the leaf,
@@ -164,6 +171,8 @@ private:
    int findOld(const Node &node);
    void branch(const Node &node, double redCost, VarPart &part) const;
    VarPart varPart(const Multipliers &set, int number, int node) const;
+   void rowParts(const double *b, std::vector<double> &dualValue,
+		 std::vector<double> &rayValue) const;
    void branchAll(const Multipliers &set, const std::vector<int> &path,
 		  int depth, std::vector<std::vector<VarPart> > &parts) const;
    double largestBound(const std::vector<VarPart> &dualParts,

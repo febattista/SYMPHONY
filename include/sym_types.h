@@ -391,6 +391,8 @@ typedef struct BC_NODE{
    node_desc  desc;          /* the description of the node,
 			       defined in "sym_types.h" */
    char       node_status;
+   char       has_dual_bound; /* the lower bound is that of the dual function
+				 (see set_leaf_bounds()) */
 
    int        feasibility_status;
    int        sol_size;
@@ -924,6 +926,8 @@ typedef struct WARM_START_DESC{
    char           trim_tree;
    int            trim_tree_level;
    int            trim_tree_index;
+   char           in_dual_func;  /* the dual function has been built from this
+				    tree */
 }warm_start_desc;
 
 /*===========================================================================*/

@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <assert.h>
 #ifdef __PVM__
 #include <pvmtev.h>
 #endif
@@ -1805,6 +1806,7 @@ warm_start_desc *create_copy_warm_start(warm_start_desc *ws)
 
    ws_copy = (warm_start_desc*)calloc(1,sizeof(warm_start_desc));     
    memcpy(ws_copy, ws, sizeof(warm_start_desc));
+   ws_copy->in_dual_func = FALSE;
    num = ws_copy->cut_num;
    allocated_cut_num = ws_copy->allocated_cut_num;
    ws_copy->cuts = (cut_data**)
@@ -2474,7 +2476,8 @@ static void add_node_to_dual_func(DualFunction *dual_func, MIPdesc *mip,
  * Create the dual function of the problem from the tree of the last solve, or
  * update it: the leaves are those of the last tree, and its duals and rays
  * are added to those of the trees before. If the problem has changed in more
- * than the right hand side, the function starts anew.
+ * than the right hand side, the function starts anew. If the function has been
+ * built from this tree already, there is nothing to do.
 \*===========================================================================*/
 
 int build_dual_func(sym_environment *env)
@@ -2484,32 +2487,36 @@ int build_dual_func(sym_environment *env)
       new DualFunction(mip->n, mip->m, mip->matbeg, mip->matind, mip->matval,
 		       mip->obj, mip->lb, mip->ub, mip->is_int, mip->sense,
 		       mip->rngval, SYM_INFINITY);
-   double *lb = (double *) malloc(mip->n*DSIZE);
-   double *ub = (double *) malloc(mip->n*DSIZE);
-   double *y = (double *) malloc(mip->m*DSIZE);
-   double *row_sign = (double *) malloc(mip->m*DSIZE);
+   double *lb, *ub, *y, *row_sign;
    /* The tree is that of the preprocessed problem if that is a copy. Its rows
       are the same, since with sensitivity analysis none is removed. */
    MIPdesc *tree_mip = env->prep_mip && env->prep_mip->m == mip->m ?
       env->prep_mip : mip;
 
-   for (int i = 0; i < mip->m; i++){
-      row_sign[i] = tree_row_sign(tree_mip, i);
-   }
-
    if (env->dual_func && env->dual_func->sameProblem(*dual_func)){
       delete dual_func;
+      if (env->warm_start->in_dual_func){
+	 return(FUNCTION_TERMINATED_NORMALLY);
+      }
    }else{
       delete_dual_func(env);
       env->dual_func = dual_func;
    }
 
+   lb = (double *) malloc(mip->n*DSIZE);
+   ub = (double *) malloc(mip->n*DSIZE);
+   y = (double *) malloc(mip->m*DSIZE);
+   row_sign = (double *) malloc(mip->m*DSIZE);
+   for (int i = 0; i < mip->m; i++){
+      row_sign[i] = tree_row_sign(tree_mip, i);
+   }
    memcpy(lb, mip->lb, mip->n*DSIZE);
    memcpy(ub, mip->ub, mip->n*DSIZE);
    env->dual_func->beginTree();
    add_node_to_dual_func(env->dual_func, mip, env->warm_start->rootnode, -1,
 			 -1, lb, ub, row_sign, y);
    env->dual_func->endTree();
+   env->warm_start->in_dual_func = TRUE;
    FREE(lb);
    FREE(ub);
    FREE(y);
@@ -2544,6 +2551,93 @@ int evaluate_dual_func(sym_environment *env, const double *new_rhs,
    *dual_bound = mip->obj_sense == SYM_MAXIMIZE ? -bound : bound;
 
    return(FUNCTION_TERMINATED_NORMALLY);
+}
+
+/*===========================================================================*\
+ * Set the lower bounds of the leaves of the warm start at and below a node to
+ * the bounds of the dual function. bounds has them by the function's nodes,
+ * which were added in the order of add_node_to_dual_func(); number is that of
+ * the next one. lb and ub are the bounds of the node. If the node is a leaf of
+ * the dual function but not of the tree, the leaves below get its bound.
+\*===========================================================================*/
+
+static void set_subtree_bound(bc_node *node, double bound)
+{
+   if (node->bobj.child_num > 0){
+      for (int i = 0; i < node->bobj.child_num; i++){
+	 if (node->children[i]){
+	    set_subtree_bound(node->children[i], bound);
+	 }
+      }
+   }else if (node->node_status == NODE_STATUS__WARM_STARTED &&
+	     bound > -MAXDOUBLE){
+      if (bound >= MAXDOUBLE){
+	 /* A ray proves that it is infeasible, whatever the upper bound is */
+	 node->node_status = NODE_STATUS__PRUNED;
+	 node->feasibility_status = INFEASIBLE_PRUNED;
+	 node->lower_bound = MAXDOUBLE;
+      }else{
+	 node->lower_bound = bound;
+	 node->has_dual_bound = TRUE;
+      }
+   }
+}
+
+static void set_node_bounds(bc_node *node, MIPdesc *mip, double *lb, double *ub,
+			    const std::vector<double> &bounds, size_t *number)
+{
+   int i, name = node->bobj.name;
+   double old_lb, old_ub, bound;
+
+   assert(*number < bounds.size());
+   bound = bounds[(*number)++];
+   if (children_cover_node(node, mip, lb, ub)){
+      old_lb = lb[name];
+      old_ub = ub[name];
+      for (i = 0; i < node->bobj.child_num; i++){
+	 if (node->children[i]){
+	    get_child_bounds(&node->bobj, i, old_lb, old_ub, &lb[name],
+			     &ub[name]);
+	    set_node_bounds(node->children[i], mip, lb, ub, bounds, number);
+	 }
+      }
+      lb[name] = old_lb;
+      ub[name] = old_ub;
+   }else{
+      set_subtree_bound(node, bound);
+   }
+}
+
+/*===========================================================================*\
+ * For the parameter warm_start_dual_bounds: when only the right hand side has
+ * changed, start the leaves of the warm start with the bounds that the dual
+ * function has for them, not with -infinity. Leaves that a ray proves
+ * infeasible are pruned here, those with a bound above that of the best
+ * solution in start_node(). The others are solved as without the parameter,
+ * but in the order of their bounds.
+ *
+ * This is called after update_tree_bound(). The dual function is built if it
+ * hasn't been from this tree, or if the ranges have changed too: changing only
+ * one side of a ranged row changes its range, which is a part of the problem.
+\*===========================================================================*/
+
+void set_leaf_bounds(sym_environment *env)
+{
+   MIPdesc *mip = env->mip;
+   std::vector<double> bounds, lb, ub;
+   size_t number = 0;
+
+   if (!env->par.tm_par.warm_start_dual_bounds || mip->change_num != 1 ||
+       mip->change_type[0] != RHS_CHANGED || env->warm_start->trim_tree ||
+       sym_build_dual_func(env) != FUNCTION_TERMINATED_NORMALLY){
+      return;
+   }
+   env->dual_func->leafBounds(mip->rhs, bounds);
+   lb.assign(mip->lb, mip->lb + mip->n);
+   ub.assign(mip->ub, mip->ub + mip->n);
+   set_node_bounds(env->warm_start->rootnode, mip, lb.data(), ub.data(),
+		   bounds, &number);
+   assert(number == bounds.size());
 }
 
 /*===========================================================================*/
