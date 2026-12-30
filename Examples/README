@@ -20,6 +20,8 @@ warm_start3  : usage of warm starting that the problem stops every ten
 bicriteria   : implementation of SYMPHONY's ability to solve bicriteria 
                optimization problems
 sensitivity  : usage of basic sensitivity analysis features
+dual_function: usage of the dual function, a lower bound on the optimal value
+               for every right hand side, updated after each warm solve
 
 ******************************************************************************
 *                      INSTALLATION (Unix)                                   * 
