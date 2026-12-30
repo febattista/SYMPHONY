@@ -7087,6 +7087,16 @@ SYMPHONYLIB_EXPORT int sym_delete_dual_func(sym_environment *env)
 /*===========================================================================*/
 /*===========================================================================*/
 
+/* The number of nodes of the tree kept for warm starts, 0 if there is none */
+
+SYMPHONYLIB_EXPORT int sym_get_tree_size(sym_environment *env)
+{
+   return(env && env->warm_start ? env->warm_start->stat.tree_size : 0);
+}
+
+/*===========================================================================*/
+/*===========================================================================*/
+
 SYMPHONYLIB_EXPORT int sym_get_ub_for_new_rhs(sym_environment *env, int cnt,
                                               int *new_rhs_ind, 
                                               double *new_rhs_val,
