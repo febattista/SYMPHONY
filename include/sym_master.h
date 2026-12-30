@@ -101,6 +101,7 @@ typedef struct SYM_ENVIRONMENT{
    void            *papilo; /* while a solve uses PaPILO: the user's problem
 			       and PaPILO's postsolve data (see
 			       master_papilo.cpp) */
+   class DualFunction *dual_func; /* see sym_build_dual_func() */
 
 #ifdef SYM_COMPILE_IN_TM
    tm_prob         *tm;
@@ -193,6 +194,10 @@ double tree_row_sign PROTO((MIPdesc *mip, int row));
 void get_dual_pruned PROTO((bc_node *root, MIPdesc *mip,
 			       double ** dual_pieces, int *num_pieces,
 			       int MAX_ALLOWABLE_NUM_PIECES));
+int build_dual_func PROTO((sym_environment *env));
+int evaluate_dual_func PROTO((sym_environment *env, const double *new_rhs,
+			      int size_new_rhs, double *dual_bound));
+void delete_dual_func PROTO((sym_environment *env));
 double get_lb_for_new_rhs PROTO((bc_node *node, MIPdesc *mip, branch_desc *bpath,
 				 int rhs_cnt, int *new_rhs_ind,
 				 double *new_rhs_val,

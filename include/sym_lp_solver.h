@@ -172,6 +172,8 @@ typedef struct LPDATA{
 #endif
    double     lpetol;
    char       lp_is_modified;
+   char       exact_duals; /* dual_simplex() should give duals that prove the
+			      LP's value, also if it stops early */
    char       col_set_changed;
    double     objval;
    int        termcode;

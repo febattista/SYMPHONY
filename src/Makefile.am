@@ -56,7 +56,8 @@ SYMHEADERS = \
 	../include/sym_tm_params.h \
 	../include/sym_primal_heuristics.h \
 	../include/sym_prep.h  \
-	../include/sym_prep_params.h
+	../include/sym_prep_params.h \
+	../include/DualFunction.hpp
 
 if COIN_CXX_IS_CL
  SYMHEADERS += ../include/sym_win32_time.h
@@ -67,7 +68,8 @@ SYMINCFILES = ../include/SymConfig.h $(SYMHEADERS)
 
 SYM_MASTER_SRC	= Master/master.cpp Master/master_wrapper.c Master/master_io.c \
 		Master/master_func.c Master/master_prep.c \
-		Master/master_prep_base.c Master/master_prep_sr.c 
+		Master/master_prep_base.c Master/master_prep_sr.c \
+		Master/DualFunction.cpp
 
 if COIN_HAS_PAPILO
 SYM_MASTER_SRC += Master/master_papilo.cpp

@@ -91,6 +91,7 @@ int lp_initialize(lp_prob *p, int master_tid)
    int termcode; 
    CALL_WRAPPER_FUNCTION( receive_lp_data_u(p) );
 #endif
+   p->lp_data->exact_duals = p->par.sensitivity_rhs;
    
    if (p->par.tailoff_gap_backsteps > 0 ||
        p->par.tailoff_obj_backsteps > 1){

@@ -3171,9 +3171,14 @@ int dual_simplex(LPdata *lp_data, int *iterd)
 #ifdef __OSI_CLP__
    int sp = si->specialOptions();
    if((sp&2) != 0) sp ^=2; 
+   /* With perturbation (100 turns it off), the duals of an LP that is stopped
+      early are for the perturbed costs. When OsiClp takes the fixed columns
+      out first (crunch; 2048 turns it off), the duals of rows and columns
+      that it took out can be wrong. */
+   if (lp_data->exact_duals) sp |= 2048;
    si->setSpecialOptions(sp);
    //si->setSpecialOptions(0x80000000);
-   si->getModelPtr()->setPerturbation(50);    
+   si->getModelPtr()->setPerturbation(lp_data->exact_duals ? 100 : 50);
    //si->getModelPtr()->setFactorizationFrequency(150); 
    //si->getModelPtr()->setSubstitution(3);
    si->setHintParam(OsiDoPresolveInResolve, false, OsiHintDo);

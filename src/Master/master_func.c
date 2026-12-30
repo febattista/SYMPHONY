@@ -34,6 +34,7 @@
 #include "sym_primal_heuristics.h"
 //#include "sym_lp.h"
 #include "sym_tm.h"
+#include "DualFunction.hpp"
 
 
 /*===========================================================================*/
@@ -1964,6 +1965,9 @@ sym_environment *create_copy_environment (sym_environment *env)
    env_copy = (sym_environment*) calloc(1, sizeof(sym_environment));
    memcpy(env_copy, env, sizeof(sym_environment));
    env_copy->papilo = NULL; /* only a solve of env itself uses it */
+   if (env->dual_func){
+      env_copy->dual_func = new DualFunction(*env->dual_func);
+   }
    
    //   initialize_u(env_copy);
 
@@ -2354,6 +2358,201 @@ void get_dual_pruned PROTO((bc_node *root, MIPdesc *mip,
    printf("Please rebuild SYMPHONY with these features enabled\n");
 #endif
 } 
+
+/*===========================================================================*\
+ * The bounds of the i-th child of a node on the branching variable, if the
+ * node has the bounds lb and ub
+\*===========================================================================*/
+
+static void get_child_bounds(branch_obj *bobj, int i, double lb, double ub,
+			     double *child_lb, double *child_ub)
+{
+   *child_lb = lb;
+   *child_ub = ub;
+   switch (bobj->sense[i]){
+    case 'L':
+      *child_ub = MIN(ub, bobj->rhs[i]);
+      break;
+    case 'G':
+      *child_lb = MAX(lb, bobj->rhs[i]);
+      break;
+    case 'E':
+      *child_lb = *child_ub = bobj->rhs[i];
+      break;
+    case 'R':
+      *child_lb = MAX(lb, bobj->rhs[i]);
+      *child_ub = MIN(ub, bobj->rhs[i] + bobj->range[i]);
+      break;
+   }
+}
+
+/*===========================================================================*\
+ * Whether each integer point of a node with the bounds lb and ub is in one of
+ * its children, for any right hand side
+\*===========================================================================*/
+
+static int children_cover_node(bc_node *node, MIPdesc *mip, double *lb,
+			       double *ub)
+{
+   branch_obj *bobj = &node->bobj;
+   int i, k, name = bobj->name;
+   double next, child_lb, child_ub;
+
+   if (!node->children || bobj->child_num <= 0 ||
+       bobj->type != BRANCHING_VARIABLE || name < 0 || name >= mip->n ||
+       !mip->is_int[name]){
+      return(FALSE);
+   }
+   /* The values below next are in the children */
+   next = lb[name];
+   for (k = 0; k < bobj->child_num; k++){
+      for (i = 0; i < bobj->child_num; i++){
+	 get_child_bounds(bobj, i, lb[name], ub[name], &child_lb, &child_ub);
+	 if (node->children[i] && child_lb <= next && child_ub >= next){
+	    if (child_ub >= ub[name]){
+	       return(TRUE);
+	    }
+	    next = floor(child_ub) + 1.0;
+	 }
+      }
+   }
+   return(FALSE);
+}
+
+/*===========================================================================*\
+ * Add a node of the warm start and its subtree to the tree of the dual
+ * function, and its duals and rays to those that the function has already.
+ * lb and ub are the bounds of the node, var is the variable its parent
+ * branched on, row_sign has the factors of tree_row_sign(), and y is an array
+ * to use for the duals. If the children don't cover the node (see above), the
+ * node is a leaf of the dual function.
+\*===========================================================================*/
+
+static void add_node_to_dual_func(DualFunction *dual_func, MIPdesc *mip,
+				  bc_node *node, int parent, int var,
+				  double *lb, double *ub, double *row_sign,
+				  double *y)
+{
+#ifdef SENSITIVITY_ANALYSIS
+   int i, name, number, dual = -1, ray = -1;
+   double old_lb, old_ub;
+
+   if (node->duals){
+      for (i = 0; i < mip->m; i++){
+	 y[i] = row_sign[i]*node->duals[i];
+      }
+      dual = dual_func->addDual(y);
+   }
+   if (node->rays){
+      for (i = 0; i < mip->m; i++){
+	 y[i] = row_sign[i]*node->rays[i];
+      }
+      ray = dual_func->addRay(y);
+   }
+   number = dual_func->addNode(parent, var, var >= 0 ? lb[var] : 0.0,
+			       var >= 0 ? ub[var] : 0.0, dual, ray);
+
+   if (children_cover_node(node, mip, lb, ub)){
+      name = node->bobj.name;
+      old_lb = lb[name];
+      old_ub = ub[name];
+      for (i = 0; i < node->bobj.child_num; i++){
+	 if (node->children[i]){
+	    get_child_bounds(&node->bobj, i, old_lb, old_ub, &lb[name],
+			     &ub[name]);
+	    add_node_to_dual_func(dual_func, mip, node->children[i], number,
+				  name, lb, ub, row_sign, y);
+	 }
+      }
+      lb[name] = old_lb;
+      ub[name] = old_ub;
+   }
+#endif
+}
+
+/*===========================================================================*\
+ * Create the dual function of the problem from the tree of the last solve, or
+ * update it: the leaves are those of the last tree, and its duals and rays
+ * are added to those of the trees before. If the problem has changed in more
+ * than the right hand side, the function starts anew.
+\*===========================================================================*/
+
+int build_dual_func(sym_environment *env)
+{
+   MIPdesc *mip = env->mip;
+   DualFunction *dual_func =
+      new DualFunction(mip->n, mip->m, mip->matbeg, mip->matind, mip->matval,
+		       mip->obj, mip->lb, mip->ub, mip->is_int, mip->sense,
+		       mip->rngval, SYM_INFINITY);
+   double *lb = (double *) malloc(mip->n*DSIZE);
+   double *ub = (double *) malloc(mip->n*DSIZE);
+   double *y = (double *) malloc(mip->m*DSIZE);
+   double *row_sign = (double *) malloc(mip->m*DSIZE);
+   /* The tree is that of the preprocessed problem if that is a copy. Its rows
+      are the same, since with sensitivity analysis none is removed. */
+   MIPdesc *tree_mip = env->prep_mip && env->prep_mip->m == mip->m ?
+      env->prep_mip : mip;
+
+   for (int i = 0; i < mip->m; i++){
+      row_sign[i] = tree_row_sign(tree_mip, i);
+   }
+
+   if (env->dual_func && env->dual_func->sameProblem(*dual_func)){
+      delete dual_func;
+   }else{
+      delete_dual_func(env);
+      env->dual_func = dual_func;
+   }
+
+   memcpy(lb, mip->lb, mip->n*DSIZE);
+   memcpy(ub, mip->ub, mip->n*DSIZE);
+   env->dual_func->beginTree();
+   add_node_to_dual_func(env->dual_func, mip, env->warm_start->rootnode, -1,
+			 -1, lb, ub, row_sign, y);
+   env->dual_func->endTree();
+   FREE(lb);
+   FREE(ub);
+   FREE(y);
+   FREE(row_sign);
+
+   return(FUNCTION_TERMINATED_NORMALLY);
+}
+
+/*===========================================================================*\
+ * Evaluate the dual function. The first size_new_rhs entries of the right
+ * hand side are those of new_rhs, the others those of the problem.
+\*===========================================================================*/
+
+int evaluate_dual_func(sym_environment *env, const double *new_rhs,
+		       int size_new_rhs, double *dual_bound)
+{
+   MIPdesc *mip = env->mip;
+   double *rhs = (double *) malloc(mip->m*DSIZE);
+   double bound;
+
+   memcpy(rhs, mip->rhs, mip->m*DSIZE);
+   if (size_new_rhs > 0){
+      memcpy(rhs, new_rhs, size_new_rhs*DSIZE);
+   }
+   bound = env->dual_func->evaluate(rhs);
+   FREE(rhs);
+
+   bound = MAX(-SYM_INFINITY, MIN(SYM_INFINITY, bound));
+   if (fabs(bound) < SYM_INFINITY){
+      bound += (mip->obj_sense == SYM_MAXIMIZE ? -1.0 : 1.0)*mip->obj_offset;
+   }
+   *dual_bound = mip->obj_sense == SYM_MAXIMIZE ? -bound : bound;
+
+   return(FUNCTION_TERMINATED_NORMALLY);
+}
+
+/*===========================================================================*/
+
+void delete_dual_func(sym_environment *env)
+{
+   delete env->dual_func;
+   env->dual_func = NULL;
+}
 
 /*===========================================================================*/
 /*===========================================================================*/
@@ -3056,6 +3255,8 @@ void free_master(sym_environment *env)
    /* a solve that stopped before mapping back to the user's problem */
    sym_papilo_free(env);
 #endif
+
+   delete_dual_func(env);
 
    FREE(env->best_sol.xind);
    FREE(env->best_sol.xval);

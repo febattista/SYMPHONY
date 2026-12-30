@@ -39,6 +39,7 @@
 #include "sym_lp_solver.h"
 #include "sym_primal_heuristics.h"
 #include "sym_prep.h"
+#include "DualFunction.hpp"
 #ifdef SYM_COMPILE_IN_TM
 #include "sym_tm.h"
 #ifdef SYM_COMPILE_IN_LP
@@ -305,6 +306,7 @@ SYMPHONYLIB_EXPORT int sym_set_defaults(sym_environment *env)
    tm_par->sensitivity_analysis = FALSE;
    tm_par->sensitivity_bounds = FALSE;
    tm_par->sensitivity_rhs = FALSE;
+   tm_par->keep_dual_function_description = FALSE;
    tm_par->rs_mode_enabled = FALSE; 
    tm_par->rs_lp_iter_limit = 1000000;
    tm_par->output_mode = 1;
@@ -5841,6 +5843,11 @@ SYMPHONYLIB_EXPORT int sym_get_int_param(sym_environment *env, const char *key,
 	    strcmp(key, "TM_sensitivity_rhs") == 0 ){
       *value = tm_par->sensitivity_rhs;
       return(0);
+   }
+   else if (strcmp(key, "keep_dual_function_description") == 0 ||
+	    strcmp(key, "TM_keep_dual_function_description") == 0 ){
+      *value = tm_par->keep_dual_function_description;
+      return(0);
    }else if (strcmp(key, "output_mode") == 0 ||
 	    strcmp(key, "TM_output_mode") == 0){
       *value = tm_par->output_mode;
@@ -6997,6 +7004,86 @@ SYMPHONYLIB_EXPORT int sym_get_dual_pruned(sym_environment *env,
 #endif
  }
 
+/*===========================================================================*\
+ * Create or update the dual function of the problem: a lower bound (an upper
+ * bound for a maximization problem) on the optimal value as a function of the
+ * right hand side. It is built from the tree of the last solve, which must
+ * have been with the parameters sensitivity_analysis and sensitivity_rhs on.
+ * The parameter keep_dual_function_description sets these and the others for
+ * which the bound is the optimal value at the right hand sides solved.
+ * Called again after a (warm) solve with another right hand side, it keeps the
+ * duals and rays of the trees before.
+\*===========================================================================*/
+
+SYMPHONYLIB_EXPORT int sym_build_dual_func(sym_environment *env)
+{
+#ifdef SENSITIVITY_ANALYSIS
+   if (!env || !env->mip || !env->mip->matbeg || !env->warm_start ||
+       !env->warm_start->rootnode){
+      printf("sym_build_dual_func():\n");
+      printf("There is no problem or no tree of a solve\n");
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }else if (!env->par.tm_par.sensitivity_analysis ||
+	     !env->par.tm_par.sensitivity_rhs ||
+	     env->par.tm_par.keep_description_of_pruned != KEEP_IN_MEMORY){
+      printf("sym_build_dual_func():\n");
+      printf("The parameter keep_dual_function_description must be set before\n");
+      printf("the solve\n");
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }else if (env->warm_start->base_cut_num != env->mip->m){
+      printf("sym_build_dual_func():\n");
+      printf("The tree is for a problem with other rows\n");
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }
+   return(build_dual_func(env));
+#else
+   printf("sym_build_dual_func():\n");
+   printf("Sensitivity analysis features are not enabled.\n");
+   printf("Please rebuild SYMPHONY with these features enabled\n");
+   return(FUNCTION_TERMINATED_ABNORMALLY);
+#endif
+}
+
+/*===========================================================================*\
+ * Evaluate the dual function for a right hand side, given by its first
+ * size_new_rhs entries; the others are those of the problem. The result is
+ * in the problem's objective sense and has its constant. It is infinity (or
+ * -infinity for a maximization problem) if the function proves that the
+ * problem is infeasible. The function is for the problem as it was when
+ * sym_build_dual_func() was called last, up to the right hand side.
+\*===========================================================================*/
+
+SYMPHONYLIB_EXPORT int sym_evaluate_dual_function(sym_environment *env,
+						  double *new_rhs,
+						  int size_new_rhs,
+						  double *dual_bound)
+{
+   if (!env || !env->dual_func){
+      printf("sym_evaluate_dual_function():\n");
+      printf("There is no dual function, call sym_build_dual_func() first\n");
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }else if (size_new_rhs < 0 || size_new_rhs > env->mip->m ||
+	     (size_new_rhs > 0 && !new_rhs) || !dual_bound ||
+	     env->dual_func->numRows() != env->mip->m){
+      printf("sym_evaluate_dual_function():\n");
+      printf("The right hand side doesn't fit the dual function\n");
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }
+   return(evaluate_dual_func(env, new_rhs, size_new_rhs, dual_bound));
+}
+
+/*===========================================================================*/
+/*===========================================================================*/
+
+SYMPHONYLIB_EXPORT int sym_delete_dual_func(sym_environment *env)
+{
+   if (!env){
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }
+   delete_dual_func(env);
+   return(FUNCTION_TERMINATED_NORMALLY);
+}
+
 /*===========================================================================*/
 /*===========================================================================*/
 
@@ -7841,6 +7928,28 @@ SYMPHONYLIB_EXPORT int sym_set_param(sym_environment *env, char *line)
 #ifdef SENSITIVITY_ANALYSIS
       READ_INT_PAR(tm_par->sensitivity_rhs);
       lp_par->sensitivity_rhs = tm_par->sensitivity_rhs;
+#else
+      printf("Warning: Sensitivity analysis features are not currently\n");
+      printf("         enabled. You must rebuild SYMPHONY with these\n");
+      printf("         features enabled in order to use them.\n\n");
+#endif
+      return(0);
+   }
+   else if (strcmp(key, "keep_dual_function_description") == 0 ||
+	    strcmp(key, "TM_keep_dual_function_description") == 0 ){
+#ifdef SENSITIVITY_ANALYSIS
+      READ_INT_PAR(tm_par->keep_dual_function_description);
+      if (tm_par->keep_dual_function_description){
+	 /* Keep the tree with its duals and rays, and turn off what makes the
+	    dual function weaker than the solve: cuts, reduced cost fixing and
+	    changes of the rows in preprocessing. These parameters can still
+	    be changed afterwards; the dual function stays valid. */
+	 sym_set_int_param(env, "sensitivity_analysis", TRUE);
+	 sym_set_int_param(env, "sensitivity_rhs", TRUE);
+	 sym_set_int_param(env, "generate_cgl_cuts", FALSE);
+	 sym_set_int_param(env, "do_reduced_cost_fixing", FALSE);
+	 sym_set_int_param(env, "prep_level", MIN(prep_par->level, 2));
+      }
 #else
       printf("Warning: Sensitivity analysis features are not currently\n");
       printf("         enabled. You must rebuild SYMPHONY with these\n");

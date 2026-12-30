@@ -358,6 +358,12 @@ SYMPHONYLIB_EXPORT int sym_get_dual_pruned(sym_environment *env,
                                            double ** dual_pieces,
                                            int* num_pieces,
                                            int MAX_ALLOWABLE_NUM_PIECES);
+SYMPHONYLIB_EXPORT int sym_build_dual_func(sym_environment *env);
+SYMPHONYLIB_EXPORT int sym_evaluate_dual_function(sym_environment *env,
+                                                  double *new_rhs,
+                                                  int size_new_rhs,
+                                                  double *dual_bound);
+SYMPHONYLIB_EXPORT int sym_delete_dual_func(sym_environment *env);
 SYMPHONYLIB_EXPORT int sym_get_ub_for_new_rhs(sym_environment *env,
                                                   int cnt, int *new_rhs_ind,
                                                   double *new_rhs_val,

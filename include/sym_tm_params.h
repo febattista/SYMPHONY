@@ -85,6 +85,7 @@ typedef struct TM_PARAMS{
    int         sensitivity_analysis;
    int         sensitivity_bounds;
    int         sensitivity_rhs;
+   int         keep_dual_function_description;
    int         output_mode;
    int         keep_cut_pools;
 
