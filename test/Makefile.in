@@ -120,7 +120,7 @@ host_triplet = @host@
 @PSEUDO_COSTS_TRUE@am__append_8 = -DPSEUDO_COSTS
 @COMPILE_FRAC_BRANCHING_TRUE@am__append_9 = -DCOMPILE_FRAC_BRANCHING
 @TRACE_PATH_TRUE@am__append_10 = -DTRACE_PATH
-noinst_PROGRAMS = unitTest$(EXEEXT)
+noinst_PROGRAMS = unitTest$(EXEEXT) warmStartTest$(EXEEXT)
 @COIN_HAS_NETLIB_TRUE@am__append_11 = -netlibDir=`$(CYGPATH_W) $(NETLIB_DATA)` -testOsiSolverInterface
 @COIN_HAS_SAMPLE_TRUE@am__append_12 = -mpsDir=`$(CYGPATH_W) $(SAMPLE_DATA)`
 subdir = test
@@ -142,6 +142,9 @@ unitTest_OBJECTS = $(am_unitTest_OBJECTS)
 am__DEPENDENCIES_1 =
 unitTest_DEPENDENCIES = ../src/libSym.la ../src/OsiSym/libOsiSym.la \
 	$(am__DEPENDENCIES_1)
+am_warmStartTest_OBJECTS = warmStartTest-warmStartTest.$(OBJEXT)
+warmStartTest_OBJECTS = $(am_warmStartTest_OBJECTS)
+warmStartTest_DEPENDENCIES = ../src/libSym.la $(am__DEPENDENCIES_1)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
 am__v_lt_0 = --silent
@@ -163,7 +166,8 @@ depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade =  \
 	./$(DEPDIR)/unitTest-OsiSymSolverInterfaceTest.Po \
-	./$(DEPDIR)/unitTest-unitTestSym.Po
+	./$(DEPDIR)/unitTest-unitTestSym.Po \
+	./$(DEPDIR)/warmStartTest-warmStartTest.Po
 am__mv = mv -f
 CXXCOMPILE = $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) \
 	$(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS)
@@ -183,7 +187,7 @@ AM_V_CXXLD = $(am__v_CXXLD_@AM_V@)
 am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
 am__v_CXXLD_1 = 
-SOURCES = $(unitTest_SOURCES)
+SOURCES = $(unitTest_SOURCES) $(warmStartTest_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -389,6 +393,9 @@ unitTest_CPPFLAGS = $(AM_CPPFLAGS)
 unitTest_LDADD = ../src/libSym.la ../src/OsiSym/libOsiSym.la \
 	$(SYMUNITTEST_LFLAGS)
 
+warmStartTest_SOURCES = warmStartTest.cpp
+warmStartTest_CPPFLAGS = $(AM_CPPFLAGS)
+warmStartTest_LDADD = ../src/libSym.la $(SYMUNITTEST_LFLAGS)
 @COIN_HAS_MIPLIB3_FALSE@MIPLIBDIR = -miplib3Dir=`$(CYGPATH_W) $(top_srcdir)/miplib3`
 @COIN_HAS_MIPLIB3_TRUE@MIPLIBDIR = -miplib3Dir=`$(CYGPATH_W) $(MIPLIB3_DATA)`
 unittestflags = $(am__append_11) $(am__append_12)
@@ -454,6 +461,10 @@ unitTest$(EXEEXT): $(unitTest_OBJECTS) $(unitTest_DEPENDENCIES) $(EXTRA_unitTest
 	@rm -f unitTest$(EXEEXT)
 	$(AM_V_CXXLD)$(CXXLINK) $(unitTest_OBJECTS) $(unitTest_LDADD) $(LIBS)
 
+warmStartTest$(EXEEXT): $(warmStartTest_OBJECTS) $(warmStartTest_DEPENDENCIES) $(EXTRA_warmStartTest_DEPENDENCIES) 
+	@rm -f warmStartTest$(EXEEXT)
+	$(AM_V_CXXLD)$(CXXLINK) $(warmStartTest_OBJECTS) $(warmStartTest_LDADD) $(LIBS)
+
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
 
@@ -462,6 +473,7 @@ distclean-compile:
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/unitTest-OsiSymSolverInterfaceTest.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/unitTest-unitTestSym.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/warmStartTest-warmStartTest.Po@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
 	@$(MKDIR_P) $(@D)
@@ -520,6 +532,20 @@ unitTest-unitTestSym.obj: unitTestSym.cpp
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='unitTestSym.cpp' object='unitTest-unitTestSym.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unitTest_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o unitTest-unitTestSym.obj `if test -f 'unitTestSym.cpp'; then $(CYGPATH_W) 'unitTestSym.cpp'; else $(CYGPATH_W) '$(srcdir)/unitTestSym.cpp'; fi`
+
+warmStartTest-warmStartTest.o: warmStartTest.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(warmStartTest_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT warmStartTest-warmStartTest.o -MD -MP -MF $(DEPDIR)/warmStartTest-warmStartTest.Tpo -c -o warmStartTest-warmStartTest.o `test -f 'warmStartTest.cpp' || echo '$(srcdir)/'`warmStartTest.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/warmStartTest-warmStartTest.Tpo $(DEPDIR)/warmStartTest-warmStartTest.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='warmStartTest.cpp' object='warmStartTest-warmStartTest.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(warmStartTest_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o warmStartTest-warmStartTest.o `test -f 'warmStartTest.cpp' || echo '$(srcdir)/'`warmStartTest.cpp
+
+warmStartTest-warmStartTest.obj: warmStartTest.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(warmStartTest_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT warmStartTest-warmStartTest.obj -MD -MP -MF $(DEPDIR)/warmStartTest-warmStartTest.Tpo -c -o warmStartTest-warmStartTest.obj `if test -f 'warmStartTest.cpp'; then $(CYGPATH_W) 'warmStartTest.cpp'; else $(CYGPATH_W) '$(srcdir)/warmStartTest.cpp'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/warmStartTest-warmStartTest.Tpo $(DEPDIR)/warmStartTest-warmStartTest.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='warmStartTest.cpp' object='warmStartTest-warmStartTest.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(warmStartTest_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o warmStartTest-warmStartTest.obj `if test -f 'warmStartTest.cpp'; then $(CYGPATH_W) 'warmStartTest.cpp'; else $(CYGPATH_W) '$(srcdir)/warmStartTest.cpp'; fi`
 
 mostlyclean-libtool:
 	-rm -f *.lo
@@ -621,6 +647,7 @@ clean-am: clean-generic clean-libtool clean-noinstPROGRAMS \
 distclean: distclean-am
 		-rm -f ./$(DEPDIR)/unitTest-OsiSymSolverInterfaceTest.Po
 	-rm -f ./$(DEPDIR)/unitTest-unitTestSym.Po
+	-rm -f ./$(DEPDIR)/warmStartTest-warmStartTest.Po
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -668,6 +695,7 @@ installcheck-am:
 maintainer-clean: maintainer-clean-am
 		-rm -f ./$(DEPDIR)/unitTest-OsiSymSolverInterfaceTest.Po
 	-rm -f ./$(DEPDIR)/unitTest-unitTestSym.Po
+	-rm -f ./$(DEPDIR)/warmStartTest-warmStartTest.Po
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 
@@ -725,12 +753,21 @@ uninstall-am:
 @COIN_HAS_MIPLIB3_FALSE@	    fi \
 @COIN_HAS_MIPLIB3_FALSE@	  done
 
-# by passing -miplib3Dir= we can overwrite using a default miplib3 path which would trigger the MIPLIB tests
-test: unitTest$(EXEEXT)
-	./unitTest$(EXEEXT) -miplib3Dir= $(unittestflags)
+# seeds of the random problems for which warmStartTest found bugs
+warmStartSeeds = 1 3 18
 
-fulltest: check_files unitTest$(EXEEXT)
+# by passing -miplib3Dir= we can overwrite using a default miplib3 path which would trigger the MIPLIB tests
+test: unitTest$(EXEEXT) warmStartTest$(EXEEXT)
+	./unitTest$(EXEEXT) -miplib3Dir= $(unittestflags)
+	for seed in $(warmStartSeeds); do \
+	  ./warmStartTest$(EXEEXT) -seed $$seed || exit 1; \
+	done
+
+fulltest: check_files unitTest$(EXEEXT) warmStartTest$(EXEEXT)
 	./unitTest$(EXEEXT) $(MIPLIBDIR) $(unittestflags)
+	for seed in $(warmStartSeeds); do \
+	  ./warmStartTest$(EXEEXT) -seed $$seed || exit 1; \
+	done
 
 .PHONY: test fulltest check_files
 

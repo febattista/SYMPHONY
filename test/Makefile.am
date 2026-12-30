@@ -77,7 +77,7 @@ endif
 #                            Additional Definitions                    #
 ########################################################################
 
-noinst_PROGRAMS = unitTest 
+noinst_PROGRAMS = unitTest warmStartTest
 
 unitTest_SOURCES = \
 	OsiSymSolverInterfaceTest.cpp \
@@ -86,6 +86,10 @@ unitTest_SOURCES = \
 unitTest_CPPFLAGS = $(AM_CPPFLAGS) 
 unitTest_LDADD = ../src/libSym.la ../src/OsiSym/libOsiSym.la \
 	$(SYMUNITTEST_LFLAGS)
+
+warmStartTest_SOURCES = warmStartTest.cpp
+warmStartTest_CPPFLAGS = $(AM_CPPFLAGS)
+warmStartTest_LDADD = ../src/libSym.la $(SYMUNITTEST_LFLAGS)
 
 if COIN_HAS_MIPLIB3
   MIPLIBDIR = -miplib3Dir=`$(CYGPATH_W) $(MIPLIB3_DATA)`
@@ -129,12 +133,21 @@ testFILES = air03 air04 air05 bell3a blend2 cap6000 dcmulti dsbmip \
      p0282 p0548 p2756 pp08a pp08aCUTS qnet1 qnet1_o rentacar \
      rgn stein27 stein45 vpm1 vpm2
 
-# by passing -miplib3Dir= we can overwrite using a default miplib3 path which would trigger the MIPLIB tests
-test: unitTest$(EXEEXT)
-	./unitTest$(EXEEXT) -miplib3Dir= $(unittestflags)
+# seeds of the random problems for which warmStartTest found bugs
+warmStartSeeds = 1 3 18
 
-fulltest: check_files unitTest$(EXEEXT)
+# by passing -miplib3Dir= we can overwrite using a default miplib3 path which would trigger the MIPLIB tests
+test: unitTest$(EXEEXT) warmStartTest$(EXEEXT)
+	./unitTest$(EXEEXT) -miplib3Dir= $(unittestflags)
+	for seed in $(warmStartSeeds); do \
+	  ./warmStartTest$(EXEEXT) -seed $$seed || exit 1; \
+	done
+
+fulltest: check_files unitTest$(EXEEXT) warmStartTest$(EXEEXT)
 	./unitTest$(EXEEXT) $(MIPLIBDIR) $(unittestflags)
+	for seed in $(warmStartSeeds); do \
+	  ./warmStartTest$(EXEEXT) -seed $$seed || exit 1; \
+	done
 
 .PHONY: test fulltest check_files
 
