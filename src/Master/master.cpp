@@ -7942,8 +7942,16 @@ SYMPHONYLIB_EXPORT int sym_set_param(sym_environment *env, char *line)
       if (tm_par->keep_dual_function_description){
 	 /* Keep the tree with its duals and rays, and turn off what makes the
 	    dual function weaker than the solve: cuts, reduced cost fixing and
-	    changes of the rows in preprocessing. These parameters can still
-	    be changed afterwards; the dual function stays valid. */
+	    changes of the problem in preprocessing.
+
+	    The last three can be turned on again afterwards, if a faster solve
+	    is worth more than a strong bound: the dual function is still
+	    valid for every right hand side, since it uses the rows and bounds
+	    of the original problem, but it can be below the optimal value
+	    also at the right hand sides solved. For example, prep_level 3 or
+	    more tightens bounds and coefficients for the current right hand
+	    side. If it solves the problem, there is no tree, and
+	    sym_build_dual_func() returns an error. */
 	 sym_set_int_param(env, "sensitivity_analysis", TRUE);
 	 sym_set_int_param(env, "sensitivity_rhs", TRUE);
 	 sym_set_int_param(env, "generate_cgl_cuts", FALSE);
