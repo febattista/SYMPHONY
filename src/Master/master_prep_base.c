@@ -5792,7 +5792,8 @@ int prep_merge_solution(MIPdesc *orig_mip, MIPdesc *prep_mip, int *sol_xlength,
 			int **sol_xind, double **sol_xval)
 {
    if(//!sol->has_sol || 
-      !(prep_mip->fixed_n || prep_mip->subs_n || prep_mip->fixed_zero)) return 0;      
+      !(prep_mip->fixed_n || prep_mip->subs_n || prep_mip->fixed_zero ||
+	prep_mip->aggr_n)) return 0;
 
    int n = orig_mip->n;
    
@@ -5837,61 +5838,65 @@ int prep_merge_solution(MIPdesc *orig_mip, MIPdesc *prep_mip, int *sol_xlength,
    }
 
    if(aggr_n > 0){
+      /* Split the values of merged columns, starting from the last merge. A
+	 merged column has the sum of the bounds of its two columns, so there
+	 is always a split within their bounds. The columns are equal and have
+	 the same cost: only the sum of their values matters to the rows and
+	 to the objective. */
       int *aggr_ind = prep_mip->aggr_ind;
       int *aggr_to_ind = prep_mip->aggr_to_ind; 
-      
-      double *orig_ub = orig_mip->ub;
-      double *orig_lb = orig_mip->lb;
-
-      int f_ind;
-      int to_ind;
+      int f_ind, to_ind;
       double letol = 100*etol;
-      double avail_diff; 
-      for(i = 0; i < aggr_n; i++){
-	 to_ind = aggr_to_ind[i];
-	 f_ind = aggr_ind[i]; 
-	 avail_diff = 0.0;
-	 if(orig_ub[to_ind] < INF){
-	    if(proj_sol[to_ind] > orig_ub[to_ind] + etol){
-	       if(orig_ub[f_ind] >= INF || proj_sol[f_ind] > etol || proj_sol[f_ind] < -etol){
-		  //orig_ub[f_ind] > proj_sol[to_ind] + etol){
-		  printf("solution merge error - aggregation - exiting \n");
-		  exit(0);		  
-	       }
+      double sum, val, min_val, max_val;
 
-	       avail_diff = MIN(proj_sol[to_ind] - orig_ub[to_ind], orig_ub[f_ind]);
+      /* the bounds of each column with all columns merged into it, and those
+	 of the column that is kept just before each merge */
+      double *sum_lb = (double *)malloc(DSIZE*n);
+      double *sum_ub = (double *)malloc(DSIZE*n);
+      double *to_lb = (double *)malloc(DSIZE*aggr_n);
+      double *to_ub = (double *)malloc(DSIZE*aggr_n);
 
-	       if(orig_mip->is_int[to_ind] || orig_mip->is_int[f_ind]){
-		  avail_diff = floor(avail_diff + letol); 
-	       }
-
-	       proj_sol[to_ind] -= avail_diff;
-	       proj_sol[f_ind] = avail_diff;
-	    }
-	 }
-	 if(orig_lb[to_ind] > -INF){
-	    if(proj_sol[to_ind] < orig_lb[to_ind] - etol){
-	       if(orig_lb[f_ind] <= -INF || proj_sol[f_ind] > etol || proj_sol[f_ind] < -etol){
-		  //orig_lb[f_ind] < proj_sol[to_ind] - etol){
-		  printf("solution merge error - aggregation - exiting \n");
-		  exit(0);		  
-	       }
-
-	       avail_diff = MAX(proj_sol[to_ind] - orig_lb[to_ind], orig_lb[f_ind]);
-
-	       if(orig_mip->is_int[to_ind] || orig_mip->is_int[f_ind]){
-		  avail_diff = ceil(avail_diff - letol); 
-	       }
-
-	       proj_sol[to_ind] -= avail_diff;
-	       proj_sol[f_ind] = avail_diff;
-
-	    }
+      for(i = 0; i < n; i++){
+	 sum_lb[i] = orig_mip->lb[i];
+	 sum_ub[i] = orig_mip->ub[i];
+	 if(orig_mip->is_int[i]){
+	    sum_lb[i] = ceil(sum_lb[i] - letol);
+	    sum_ub[i] = floor(sum_ub[i] + letol);
 	 }
       }
+
+      for(i = 0; i < aggr_n; i++){
+	 to_ind = aggr_to_ind[i];
+	 f_ind = aggr_ind[i];
+	 to_lb[i] = sum_lb[to_ind];
+	 to_ub[i] = sum_ub[to_ind];
+	 sum_lb[to_ind] += sum_lb[f_ind];
+	 sum_ub[to_ind] += sum_ub[f_ind];
+      }
+
+      for(i = aggr_n - 1; i >= 0; i--){
+	 to_ind = aggr_to_ind[i];
+	 f_ind = aggr_ind[i];
+	 sum = proj_sol[to_ind] + proj_sol[f_ind];
+	 min_val = MAX(sum_lb[f_ind], sum - to_ub[i]);
+	 max_val = MIN(sum_ub[f_ind], sum - to_lb[i]);
+	 if(orig_mip->is_int[to_ind] || orig_mip->is_int[f_ind]){
+	    min_val = ceil(min_val - letol);
+	    max_val = floor(max_val + letol);
+	 }
+	 /* the removed column stays at 0 if possible */
+	 val = min_val > 0.0 ? min_val : MIN(max_val, 0.0);
+	 proj_sol[to_ind] = sum - val;
+	 proj_sol[f_ind] = val;
+      }
+
+      FREE(sum_lb);
+      FREE(sum_ub);
+      FREE(to_lb);
+      FREE(to_ub);
    }
 
-   if(xval) 
+   if(xval)
       FREE(xval);
    if(xind)
       FREE(xind);
