@@ -704,6 +704,32 @@ Turning this parameter off does not discard the tree; set
 \ptt{keep\_warm\_start} to {\tt FALSE} afterwards to do that.
 Warm starting does not need sensitivity analysis.
 
+\item[\ptt{keep\_dual\_function\_description} -- boolean ({\tt FALSE}).]
+\mysindex{p}{\TP!keep\_dual\_function\_description}
+Set this parameter before the first solve to use the dual function, a lower
+bound on the optimal value for every right hand side (see
+\texttt{sym\_build\_dual\_func()}). It keeps the search tree with the dual
+solutions and rays of the LP relaxations, and sets the parameters for which
+the dual function is equal to the optimal value at the right hand sides
+solved: \ptt{sensitivity\_analysis} and \ptt{sensitivity\_rhs} to {\tt TRUE},
+\ptt{generate\_cgl\_cuts} and \ptt{do\_reduced\_cost\_fixing} to {\tt FALSE},
+and \ptt{prep\_level} to at most 2. The last three can be changed again
+afterwards if a faster solve is more important. The dual function is then
+still a valid bound, but it can be weaker, also at the right hand sides
+solved.
+
+\item[\ptt{warm\_start\_dual\_bounds} -- boolean ({\tt FALSE}).]
+\mysindex{p}{\TP!warm\_start\_dual\_bounds}
+A warm solve after a change of the right hand side normally solves the LP
+relaxations of all leaves of the search tree again. If this parameter is set,
+each leaf starts with the bound that the dual function gives for it at the
+new right hand side, and leaves that these bounds prune are not solved. This
+needs \ptt{keep\_dual\_function\_description}, and has no effect if anything
+but the right hand side has changed. The dual function is built if
+\texttt{sym\_build\_dual\_func()} has not been called since the last solve.
+The smaller the change is, the more leaves are usually pruned. After a large
+change, solving from scratch with cuts can be faster than any warm solve.
+
 \end{description}
 
 \subsection{LP parameters}

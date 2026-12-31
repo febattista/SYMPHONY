@@ -2802,6 +2802,36 @@ be copied.
 
 \vspace{1ex}
 
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% sym_get_tree_size
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\functiondef{sym\_get\_tree\_size}
+\mysindex{f}{sym\_get\_tree\_size}
+\begin{verbatim}
+int sym_get_tree_size(sym_environment *env)
+\end{verbatim}
+
+\bd
+\describe
+
+This routine is used to get the number of nodes of the search tree that is
+kept for a warm start.
+
+\args
+
+\bt{llp{250pt}}
+{\tt sym\_environment *env} & IN & Pointer to the SYMPHONY environment. \\
+\et
+
+\returns
+
+\bt{lp{317pt}}
+{\tt int} & The number of nodes, or 0 if there is no tree.\\
+\et
+\ed
+\vspace{1ex}
+
 \ed
 
 \newpage
@@ -2978,6 +3008,120 @@ elements. \\
 {\tt double *ub\_for\_new\_obj} & OUT & Pointer to a double indicating the 
 upper bound obtained for the new problem. This value will be set to
 {\tt SYM\_INFINITY} if an upper bound can not be found.\\
+\et
+
+\returns
+
+\bt{lp{317pt}}
+{\tt FUNCTION\_TERMINATED\_NORMALLY} & Function invoked successfully.\\
+{\tt FUNCTION\_TERMINATED\_ABNORMALLY} & Function invoked unsuccessfully.\\
+\et
+\ed
+\vspace{1ex}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% sym_build_dual_func
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\functiondef{sym\_build\_dual\_func}
+\mysindex{f}{sym\_build\_dual\_func}
+\begin{verbatim}
+int sym_build_dual_func(sym_environment *env)
+\end{verbatim}
+
+\bd
+\describe
+
+This routine is used to create or update the dual function of the problem: a
+lower bound on the optimal value as a function of the right hand side (an
+upper bound for a maximization problem). It is built from the search tree of
+the last solve. For each leaf of the tree, the dual solutions of the LP
+relaxations give lower bounds, and the dual rays prove that the leaf is
+infeasible. The dual function is the smallest value over the leaves of the
+largest of these bounds.
+
+When the routine is called again after a warm solve with another right hand
+side, it adds the new dual solutions and rays to those of the earlier trees.
+If anything but the right hand side has changed, the dual function starts
+anew. In order to use this feature, the parameter
+\texttt{keep\_dual\_function\_description} needs to be set before solving the
+original problem. With this parameter, the dual function is equal to the
+optimal value at all right hand sides solved to optimality so far. For an
+example, see \texttt{Examples/dual\_function.c}.
+
+\args
+
+\bt{llp{250pt}}
+{\tt sym\_environment *env} & IN & Pointer to the SYMPHONY environment. \\
+\et
+
+\returns
+
+\bt{lp{317pt}}
+{\tt FUNCTION\_TERMINATED\_NORMALLY} & Function invoked successfully.\\
+{\tt FUNCTION\_TERMINATED\_ABNORMALLY} & Function invoked unsuccessfully.\\
+\et
+\ed
+\vspace{1ex}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% sym_evaluate_dual_function
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\functiondef{sym\_evaluate\_dual\_function}
+\mysindex{f}{sym\_evaluate\_dual\_function}
+\begin{verbatim}
+int sym_evaluate_dual_function(sym_environment *env, double *new_rhs,
+                               int size_new_rhs, double *dual_bound)
+\end{verbatim}
+
+\bd
+\describe
+
+This routine is used to evaluate the dual function created by
+\texttt{sym\_build\_dual\_func()} for a right hand side.
+
+\args
+
+\bt{llp{250pt}}
+{\tt sym\_environment *env} & IN & Pointer to the SYMPHONY environment. \\
+{\tt double *new\_rhs} & IN & Array of the first entries of the right hand side. The other entries are
+those of the problem. \\
+{\tt int size\_new\_rhs} & IN & The number of entries in \texttt{new\_rhs}, at most the number of rows. \\
+{\tt double *dual\_bound} & OUT & Pointer to a double indicating the bound on the optimal value. It is
+infinity (minus infinity for a maximization problem) if the dual function
+proves that the problem is infeasible. \\
+\et
+
+\returns
+
+\bt{lp{317pt}}
+{\tt FUNCTION\_TERMINATED\_NORMALLY} & Function invoked successfully.\\
+{\tt FUNCTION\_TERMINATED\_ABNORMALLY} & Function invoked unsuccessfully.\\
+\et
+\ed
+\vspace{1ex}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% sym_delete_dual_func
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\functiondef{sym\_delete\_dual\_func}
+\mysindex{f}{sym\_delete\_dual\_func}
+\begin{verbatim}
+int sym_delete_dual_func(sym_environment *env)
+\end{verbatim}
+
+\bd
+\describe
+
+This routine is used to delete the dual function. The search tree is kept.
+\texttt{sym\_close\_environment()} deletes the dual function, too.
+
+\args
+
+\bt{llp{250pt}}
+{\tt sym\_environment *env} & IN & Pointer to the SYMPHONY environment. \\
 \et
 
 \returns
