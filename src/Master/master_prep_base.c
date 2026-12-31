@@ -5132,6 +5132,15 @@ int prep_cleanup_desc(PREPdesc *P)
 			fixed_zero++;
 		     }
 		  }
+	       } else {
+		  /* no cost: any value within the bounds, 0 if they allow it */
+		  double val = lb[i] > 0.0 ? lb[i] : MIN(ub[i], 0.0);
+		  if (!prep_is_equal(val, 0.0, etol)){
+		     fixed_ind[fixed_nz] = i;
+		     fixed_val[fixed_nz++] = val;
+		  }else{
+		     fixed_zero++;
+		  }
 	       }
 	    }
 	 }
