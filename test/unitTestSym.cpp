@@ -189,6 +189,127 @@ static void testLpInterfaceRangedRows()
 #endif
 
 /*===========================================================================*/
+/* A small problem with at most 4 columns, all integer, and 5 rows, for the
+   tests of preprocessing. The matrix is dense and stored by rows. */
+
+struct PrepProblem {
+   int n, m;
+   double obj[4], lb[4], ub[4];
+   double mat[5][4];
+   char sense[5];
+   double rhs[5], rngval[5];
+};
+
+/* Solve the problem at the given prep_level, and check that it is infeasible
+   or that its solution is feasible and has the value optval. If param is
+   given, that parameter is set to 0. */
+
+static bool prepResultIs(PrepProblem p, int prep_level,
+			 int generate_cgl_cuts, bool feasible, double optval,
+			 const char *param = NULL)
+{
+   int matbeg[5], matind[20], nz = 0;
+   double matval[20], x[4], value = 0.0;
+   char is_int[4] = {TRUE, TRUE, TRUE, TRUE};
+   for (int j = 0; j < p.n; j++){
+      matbeg[j] = nz;
+      for (int i = 0; i < p.m; i++){
+	 if (p.mat[i][j] != 0.0){
+	    matind[nz] = i;
+	    matval[nz++] = p.mat[i][j];
+	 }
+      }
+   }
+   matbeg[p.n] = nz;
+
+   sym_environment *env = sym_open_environment();
+   sym_set_int_param(env, "verbosity", -10);
+   sym_explicit_load_problem(env, p.n, p.m, matbeg, matind, matval, p.lb, p.ub,
+			     is_int, p.obj, NULL, p.sense, p.rhs, p.rngval,
+			     TRUE);
+   sym_set_int_param(env, "prep_level", prep_level);
+   sym_set_int_param(env, "generate_cgl_cuts", generate_cgl_cuts);
+   if (param){
+      sym_set_int_param(env, param, 0);
+   }
+   sym_solve(env);
+   int status = sym_get_status(env);
+   bool ok = (status == (feasible ? TM_OPTIMAL_SOLUTION_FOUND :
+			 TM_NO_SOLUTION));
+   if (ok && feasible){
+      sym_get_obj_val(env, &value);
+      sym_get_col_solution(env, x);
+      double cost = 0.0;
+      for (int j = 0; j < p.n; j++){
+	 cost += p.obj[j]*x[j];
+	 ok = ok && x[j] >= p.lb[j] - 1e-6 && x[j] <= p.ub[j] + 1e-6;
+      }
+      for (int i = 0; i < p.m; i++){
+	 double act = 0.0;
+	 for (int j = 0; j < p.n; j++){
+	    act += p.mat[i][j]*x[j];
+	 }
+	 double up = p.sense[i] == 'G' ? 1e20 : p.rhs[i];
+	 double lo = p.sense[i] == 'L' ? -1e20 : p.rhs[i] - p.rngval[i];
+	 ok = ok && act >= lo - 1e-6 && act <= up + 1e-6;
+      }
+      ok = ok && value >= optval - 1e-6 && value <= optval + 1e-6 &&
+	 cost >= optval - 1e-6 && cost <= optval + 1e-6;
+   }
+   if (!ok){
+      std::cerr << "prep_level " << prep_level << ": status " << status
+		<< ", value " << value << std::endl;
+   }
+   sym_close_environment(env);
+   return ok;
+}
+
+/*===========================================================================*/
+/* Problems for which preprocessing found the right value, but returned a
+   solution outside the bounds of the columns. */
+
+static void testPreprocessingSolutions()
+{
+   const int levels[2] = {0, 5};
+   const double inf = sym_get_infinity();
+
+   /* x0 and x1 are equal columns, and so are x2 and x3, and 0 is outside all
+      the bounds. (The search for equal columns skips the last group, and
+      which one is last is random: so there are two.) */
+   const PrepProblem merged = {4, 1,
+      {-9, -9, -4, -4}, {-3, -3, -3, -3}, {-1, -2, -1, -2},
+      {{-2, -2, 3, 3}}, {'L'}, {9}, {0}};
+   /* As above, but with infinite bounds. The value of the merged column, 1,
+      is outside the bounds of x1 and x3. */
+   const PrepProblem merged_inf = {4, 2,
+      {1, 1, 2, 2}, {-inf, 3, -inf, 3}, {2, inf, 2, inf},
+      {{1, 1, 0, 0}, {0, 0, 1, 1}}, {'G', 'G'}, {1, 1}, {0, 0}};
+   /* The only row has only a fixed column. x1 and x2 have no cost and no
+      nonzeros, and can't be 0. */
+   const PrepProblem no_cost = {3, 1,
+      {4, 0, 0}, {2, -3, 1}, {2, -1, 2}, {{1, 0, 0}}, {'L'}, {5}, {0}};
+
+   for (int i = 0; i < 2; i++){
+      OSIUNITTEST_ASSERT_ERROR(prepResultIs(merged, levels[i], 1, true, 39.0),
+			       {}, "symphony",
+			       "preprocessing: solution with merged columns");
+      /* the merged columns stay in the problem, as for a warm start */
+      OSIUNITTEST_ASSERT_ERROR(prepResultIs(merged, levels[i], 1, true, 39.0,
+					    "prep_reduce_mip"), {},
+			       "symphony", "preprocessing: solution with "
+			       "merged columns, problem not reduced");
+      OSIUNITTEST_ASSERT_ERROR(prepResultIs(no_cost, levels[i], 1, true, 8.0),
+			       {}, "symphony",
+			       "preprocessing: solution with columns "
+			       "without cost");
+      OSIUNITTEST_ASSERT_ERROR(prepResultIs(merged_inf, levels[i], 1, true,
+					    3.0), {}, "symphony",
+			       "preprocessing: solution with merged columns, "
+			       "infinite bounds");
+   }
+}
+
+/*===========================================================================*/
 
 int main (int argc, const char *argv[])
 {
@@ -229,6 +350,10 @@ int main (int argc, const char *argv[])
   OSIUNITTEST_CATCH_ERROR(testLpInterfaceRangedRows(), {}, "symphony",
 			  "LP interface ranged rows");
 #endif
+
+  testingMessage( "Now testing the solutions of preprocessing\n\n" );
+  OSIUNITTEST_CATCH_ERROR(testPreprocessingSolutions(), {}, "symphony",
+			  "preprocessing solutions");
 
   /*
     Test Osi{Row,Col}Cut routines.
