@@ -363,6 +363,13 @@ SYMPHONYLIB_EXPORT int sym_evaluate_dual_function(sym_environment *env,
                                                   double *new_rhs,
                                                   int size_new_rhs,
                                                   double *dual_bound);
+SYMPHONYLIB_EXPORT int sym_get_dual_func_leaves(sym_environment *env,
+                                                int *num_duals, int *num_rays,
+                                                int *num_leaves,
+                                                int *num_pieces,
+                                                double *multipliers,
+                                                int *leaf_beg, int *piece_ind,
+                                                double *piece_val);
 SYMPHONYLIB_EXPORT int sym_delete_dual_func(sym_environment *env);
 SYMPHONYLIB_EXPORT int sym_get_tree_size(sym_environment *env);
 SYMPHONYLIB_EXPORT int sym_get_ub_for_new_rhs(sym_environment *env,

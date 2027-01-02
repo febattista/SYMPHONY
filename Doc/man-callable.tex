@@ -3103,6 +3103,64 @@ proves that the problem is infeasible. \\
 \vspace{1ex}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% sym_get_dual_func_leaves
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\functiondef{sym\_get\_dual\_func\_leaves}
+\mysindex{f}{sym\_get\_dual\_func\_leaves}
+\begin{verbatim}
+int sym_get_dual_func_leaves(sym_environment *env, int *num_duals,
+                             int *num_rays, int *num_leaves, int *num_pieces,
+                             double *multipliers, int *leaf_beg,
+                             int *piece_ind, double *piece_val)
+\end{verbatim}
+
+\bd
+\describe
+
+This routine is used to get the dual function created by
+\texttt{sym\_build\_dual\_func()} leaf by leaf, for example to model it in
+another problem. Each leaf of the search tree has pieces, and each piece has a
+dual or a ray $y$ and a number $\alpha$. For a right hand side $b$, a dual gives
+the lower bound $y^{\top} b + \alpha$ for the leaf, and a ray shows that the leaf
+is infeasible if $y^{\top} b + \alpha > 0$. The smallest over the leaves of the
+largest bound over their duals (infinity if a ray shows infeasibility, minus
+infinity without duals) is a lower bound on the optimal value. A maximization
+problem is treated as minimizing the negative objective. These
+are only the duals and rays found at the leaf and at the nodes above it, so
+\texttt{sym\_evaluate\_dual\_function()} can give a larger bound.
+
+The arrays must have the sizes below. Any of them can be \texttt{NULL}, and is
+left out then: call the routine first without arrays to get the sizes.
+
+\args
+
+\bt{llp{250pt}}
+{\tt sym\_environment *env} & IN & Pointer to the SYMPHONY environment. \\
+{\tt int *num\_duals} & OUT & Pointer to the number of duals. \\
+{\tt int *num\_rays} & OUT & Pointer to the number of rays. \\
+{\tt int *num\_leaves} & OUT & Pointer to the number of leaves. Those that are empty because of
+their bounds are left out. \\
+{\tt int *num\_pieces} & OUT & Pointer to the number of pieces of all leaves. \\
+{\tt double *multipliers} & OUT & Array of the duals, followed by the rays, with one entry for each row
+of the problem. \\
+{\tt int *leaf\_beg} & OUT & Array of size \texttt{num\_leaves + 1}. The pieces of leaf \texttt{i} are
+those from \texttt{leaf\_beg[i]} to \texttt{leaf\_beg[i+1] - 1}. \\
+{\tt int *piece\_ind} & OUT & Array of the number of each piece's dual or ray in \texttt{multipliers}.
+It is a ray if the number is at least \texttt{num\_duals}. \\
+{\tt double *piece\_val} & OUT & Array of the number $\alpha$ of each piece. \\
+\et
+
+\returns
+
+\bt{lp{317pt}}
+{\tt FUNCTION\_TERMINATED\_NORMALLY} & Function invoked successfully.\\
+{\tt FUNCTION\_TERMINATED\_ABNORMALLY} & Function invoked unsuccessfully.\\
+\et
+\ed
+\vspace{1ex}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % sym_delete_dual_func
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 

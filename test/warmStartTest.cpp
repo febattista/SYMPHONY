@@ -27,7 +27,7 @@
  *    since the objective, the column bounds or the ranges were changed last;
  *  - it isn't above the optimal value at the right hand side solved next, and
  *    not when the solve was stopped;
- *  - all this holds for the function given by DualFunction::leafPieces() too.
+ *  - all this holds for the function given by sym_get_dual_func_leaves() too.
  *
  * Usage: warmStartTest [options] [file.mps ...]
  *
@@ -551,48 +551,45 @@ static double evaluate(const Problem &p, sym_environment *env,
    return value >= SYM_INFINITY ? INF : value <= -SYM_INFINITY ? -INF : value;
 }
 
-/* The function given by the pieces of the leaves, at several right hand
+/* The function given by sym_get_dual_func_leaves(), at several right hand
    sides. A leaf without pieces has the bound -infinity. */
 
-static std::vector<double> evaluateLeaves(const Problem &p,
+static std::vector<double> evaluateLeaves(const Problem &p, int step,
 			      sym_environment *env,
 			      const std::vector<std::vector<double> > &rhs)
 {
-   const DualFunction &f = *env->dual_func;
-   const int numDuals = f.numDuals(), num = numDuals + f.numRays();
-   std::vector<double> values(rhs.size(), INF), y(p.m);
-   std::vector<double> product(num*rhs.size(), 0.0), size(product.size(), 1.0);
-   std::vector<DualFunction::Piece> pieces;
+   int numDuals, numRays, numLeaves, numPieces, again[4];
+   int error = sym_get_dual_func_leaves(env, &numDuals, &numRays, &numLeaves,
+					&numPieces, NULL, NULL, NULL, NULL);
+   const int num = numDuals + numRays;
+   std::vector<double> y(num*p.m + 1), alpha(numPieces + 1);
+   std::vector<int> begin(numLeaves + 1), piece(numPieces + 1);
 
-   for (int k = 0; k < num; k++){
-      f.multipliers(k >= numDuals, k >= numDuals ? k - numDuals : k, y.data());
-      for (size_t r = 0; r < rhs.size(); r++){
-	 for (int i = 0; i < p.m; i++){
-	    product[k*rhs.size() + r] += y[i]*rhs[r][i];
-	    size[k*rhs.size() + r] += fabs(y[i]*rhs[r][i]);
-	 }
-      }
-   }
-   for (int leaf = 0; leaf < f.numLeaves(); leaf++){
-      f.leafPieces(leaf, pieces);
-      for (size_t r = 0; r < rhs.size(); r++){
+   error += sym_get_dual_func_leaves(env, &again[0], &again[1], &again[2],
+				     &again[3], y.data(), begin.data(),
+				     piece.data(), alpha.data());
+   check(error == 0 && again[0] == numDuals && again[1] == numRays &&
+	 again[2] == numLeaves && again[3] == numPieces &&
+	 begin[numLeaves] == numPieces, p, step, "the sizes of the leaves",
+	 again[3], numPieces);
+
+   std::vector<double> values(rhs.size(), INF);
+   for (size_t r = 0; r < rhs.size(); r++){
+      for (int leaf = 0; leaf < numLeaves; leaf++){
 	 double bound = -INF;
-	 for (size_t k = 0; k < pieces.size(); k++){
-	    size_t at = (pieces[k].number + (pieces[k].isRay ? numDuals : 0))*
-	       rhs.size() + r;
-	    double value = product[at] + pieces[k].alpha;
-	    if (!pieces[k].isRay){
+	 for (int k = begin[leaf]; k < begin[leaf+1]; k++){
+	    double value = alpha[k], size = fabs(alpha[k]);
+	    for (int i = 0; i < p.m; i++){
+	       value += y[piece[k]*p.m + i]*rhs[r][i];
+	       size += fabs(y[piece[k]*p.m + i]*rhs[r][i]);
+	    }
+	    if (piece[k] < numDuals){
 	       bound = std::max(bound, value);
-	    }else if (value > 1e-8*(size[at] + fabs(pieces[k].alpha))){
+	    }else if (value > 1e-8*size){
 	       bound = INF;
 	    }
 	 }
 	 values[r] = std::min(values[r], bound);
-      }
-   }
-   for (size_t r = 0; r < rhs.size(); r++){
-      if (values[r] < INF){
-	 values[r] += p.objSense*env->mip->obj_offset;
       }
    }
    return values;
@@ -619,7 +616,7 @@ static void checkFunction(const Problem &p, int step, sym_environment *env,
       return;
    }
    all.push_back(p.rhs);
-   leaves = evaluateLeaves(p, env, all);
+   leaves = evaluateLeaves(p, step, env, all);
    for (size_t k = 0; k < all.size(); k++){
       bool current = k == rhs.size();
       double cost = current ? cold.cost : costs[k], tol = tolerance(cost);

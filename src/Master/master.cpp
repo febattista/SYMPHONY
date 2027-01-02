@@ -7086,6 +7086,49 @@ SYMPHONYLIB_EXPORT int sym_evaluate_dual_function(sym_environment *env,
 /*===========================================================================*/
 /*===========================================================================*/
 
+/*===========================================================================*\
+ * Get the duals and rays of each leaf of the dual function, for example to
+ * model it in another problem. With m rows,
+ *
+ *    multipliers   the duals, then the rays, m entries each
+ *    leaf_beg      the pieces of leaf i are leaf_beg[i], ..., leaf_beg[i+1]-1
+ *    piece_ind     the number k of the dual (k < num_duals) or ray of a piece
+ *    piece_val     a number alpha for each piece
+ *
+ * For a right hand side b, a piece with a dual y gives the bound y^T b + alpha
+ * for the leaf, one with a ray y shows that the leaf is infeasible if
+ * y^T b + alpha > 0. The smallest over the leaves of the largest bound is a
+ * lower bound on the optimal value, if the problem is stated as minimization.
+ * Any of the four arrays can be NULL: call the function first without arrays
+ * to get the sizes num_*. See also DualFunction::leafPieces().
+\*===========================================================================*/
+
+SYMPHONYLIB_EXPORT int sym_get_dual_func_leaves(sym_environment *env,
+						int *num_duals, int *num_rays,
+						int *num_leaves,
+						int *num_pieces,
+						double *multipliers,
+						int *leaf_beg, int *piece_ind,
+						double *piece_val)
+{
+   if (!env || !env->dual_func){
+      printf("sym_get_dual_func_leaves():\n");
+      printf("There is no dual function, call sym_build_dual_func() first\n");
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }else if (!num_duals || !num_rays || !num_leaves || !num_pieces ||
+	     env->dual_func->numRows() != env->mip->m){
+      printf("sym_get_dual_func_leaves():\n");
+      printf("A size is missing, or the function is of another problem\n");
+      return(FUNCTION_TERMINATED_ABNORMALLY);
+   }
+   return(get_dual_func_leaves(env, num_duals, num_rays, num_leaves,
+			       num_pieces, multipliers, leaf_beg, piece_ind,
+			       piece_val));
+}
+
+/*===========================================================================*/
+/*===========================================================================*/
+
 SYMPHONYLIB_EXPORT int sym_delete_dual_func(sym_environment *env)
 {
    if (!env){

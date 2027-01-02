@@ -2554,6 +2554,58 @@ int evaluate_dual_func(sym_environment *env, const double *new_rhs,
 }
 
 /*===========================================================================*\
+ * Get the dual function leaf by leaf, see sym_get_dual_func_leaves(). Arrays
+ * that are NULL are left out.
+\*===========================================================================*/
+
+int get_dual_func_leaves(sym_environment *env, int *num_duals, int *num_rays,
+			 int *num_leaves, int *num_pieces, double *multipliers,
+			 int *leaf_beg, int *piece_ind, double *piece_val)
+{
+   const DualFunction &dual_func = *env->dual_func;
+   double offset = (env->mip->obj_sense == SYM_MAXIMIZE ? -1.0 : 1.0)*
+      env->mip->obj_offset;
+   std::vector<DualFunction::Piece> pieces;
+   int i, leaf, num = 0;
+
+   *num_duals = dual_func.numDuals();
+   *num_rays = dual_func.numRays();
+   *num_leaves = dual_func.numLeaves();
+
+   if (multipliers){
+      for (i = 0; i < *num_duals; i++){
+	 dual_func.multipliers(false, i, multipliers);
+	 multipliers += env->mip->m;
+      }
+      for (i = 0; i < *num_rays; i++){
+	 dual_func.multipliers(true, i, multipliers);
+	 multipliers += env->mip->m;
+      }
+   }
+   for (leaf = 0; leaf < *num_leaves; leaf++){
+      if (leaf_beg){
+	 leaf_beg[leaf] = num;
+      }
+      dual_func.leafPieces(leaf, pieces);
+      for (size_t k = 0; k < pieces.size(); k++, num++){
+	 if (piece_ind){
+	    piece_ind[num] = pieces[k].number +
+	       (pieces[k].isRay ? *num_duals : 0);
+	 }
+	 if (piece_val){
+	    piece_val[num] = pieces[k].alpha + (pieces[k].isRay ? 0.0 : offset);
+	 }
+      }
+   }
+   if (leaf_beg){
+      leaf_beg[*num_leaves] = num;
+   }
+   *num_pieces = num;
+
+   return(FUNCTION_TERMINATED_NORMALLY);
+}
+
+/*===========================================================================*\
  * Set the lower bounds of the leaves of the warm start at and below a node to
  * the bounds of the dual function. bounds has them by the function's nodes,
  * which were added in the order of add_node_to_dual_func(); number is that of
